@@ -36,10 +36,7 @@ bool gen_rsa2048_keypair_der(unsigned char* pubkey, int* pubkey_len, unsigned ch
     int m_pubkey_len = i2d_PublicKey(pkey.get(), NULL);
     if (m_prikey_len <= 0 || m_pubkey_len <= 0 || m_prikey_len > *prikey_len || m_pubkey_len > *pubkey_len)
         return false;
-
-    *prikey_len = i2d_PrivateKey(pkey.get(), &prikey);
-    *pubkey_len = i2d_PublicKey(pkey.get(), &pubkey);
-
+    
     m_prikey_len = i2d_PrivateKey(pkey.get(), &prikey);
     if (m_prikey_len <= 0 || m_prikey_len > *prikey_len)
         return false;

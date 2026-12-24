@@ -6,7 +6,14 @@
 #include <openssl/kdf.h>
 #include <openssl/params.h>
 #include <openssl/rand.h>
+#include <openssl/rsa.h>
 #include <vector>
+
+#define CHECK(condition)  \
+    do {                  \
+        if (!(condition)) \
+            return false; \
+    } while (false)
 
 namespace {
 struct OpensslEvpKdfDeleter {
@@ -24,6 +31,22 @@ struct OpensslEvpKdfCtxDeleter {
         if (ctx) {
             EVP_KDF_CTX_free(ctx);
         }
+    }
+};
+
+struct OpensslEvpKeyDeleter {
+    void operator()(EVP_PKEY* pkey) const noexcept
+    {
+        if (pkey)
+            EVP_PKEY_free(pkey);
+    }
+};
+
+struct OpensslEvpKeyCtxDeleter {
+    void operator()(EVP_PKEY_CTX* ctx) const noexcept
+    {
+        if (ctx)
+            EVP_PKEY_CTX_free(ctx);
     }
 };
 }
@@ -63,6 +86,61 @@ bool derive_bytes_hkdf(unsigned char* buffer, int byte_len, int target_len)
         return false;
 
     std::memcpy(buffer, out.data(), target_len);
+    return true;
+}
+
+bool rsa2048_pubkey_encrypt_32bytes(const unsigned char* pubkey_der, int pubkey_len, unsigned char* bytes)
+{
+    if (!pubkey_der || pubkey_len <= 0 || !bytes) {
+        return false;
+    }
+    std::vector<unsigned char> out(256);
+    unsigned long long out_len = 0;
+
+    const unsigned char* p = pubkey_der;
+    auto pkey = std::unique_ptr<EVP_PKEY, OpensslEvpKeyDeleter>(
+        d2i_PublicKey(EVP_PKEY_RSA, nullptr, &p, pubkey_len));
+    if (p != pubkey_der + pubkey_len) return false;
+
+    auto ctx = std::unique_ptr<EVP_PKEY_CTX, OpensslEvpKeyCtxDeleter>(EVP_PKEY_CTX_new(pkey.get(), nullptr));
+    if (EVP_PKEY_encrypt_init(ctx.get()) != 1) return false;
+
+    CHECK(EVP_PKEY_CTX_set_rsa_padding(ctx.get(), RSA_PKCS1_OAEP_PADDING) > 0);
+    CHECK(EVP_PKEY_CTX_set_rsa_oaep_md(ctx.get(), EVP_sha256()) > 0);
+    CHECK(EVP_PKEY_CTX_set_rsa_mgf1_md(ctx.get(), EVP_sha256()) > 0);
+    CHECK(EVP_PKEY_encrypt(ctx.get(), nullptr, &out_len, bytes, 32) == 1);
+    CHECK(out_len == 256);
+    CHECK(EVP_PKEY_encrypt(ctx.get(), out.data(), &out_len, bytes, 32) == 1);
+    CHECK(out_len == 256);
+    std::memcpy(bytes, out.data(), out_len);
+    return true;
+}
+
+bool rsa2048_prikey_decrypt_256bytes(const unsigned char* prikey_der, int prikey_len, unsigned char* bytes)
+{
+    if (!prikey_der || prikey_len <= 0 || !bytes) {
+        return false;
+    }
+    std::vector<unsigned char> out(256);
+    unsigned long long out_len = 0;
+
+    const unsigned char* p = prikey_der;
+    auto pkey = std::unique_ptr<EVP_PKEY, OpensslEvpKeyDeleter>(
+        d2i_PrivateKey(EVP_PKEY_RSA, nullptr, &p, prikey_len));
+    if (p != prikey_der + prikey_len) return false;
+
+    auto ctx = std::unique_ptr<EVP_PKEY_CTX, OpensslEvpKeyCtxDeleter>(EVP_PKEY_CTX_new(pkey.get(), nullptr));
+    if (EVP_PKEY_decrypt_init(ctx.get()) != 1) return false;
+
+    CHECK(EVP_PKEY_CTX_set_rsa_padding(ctx.get(), RSA_PKCS1_OAEP_PADDING) > 0);
+    CHECK(EVP_PKEY_CTX_set_rsa_oaep_md(ctx.get(), EVP_sha256()) > 0);
+    CHECK(EVP_PKEY_CTX_set_rsa_mgf1_md(ctx.get(), EVP_sha256()) > 0);
+    CHECK(EVP_PKEY_decrypt(ctx.get(), nullptr, &out_len, bytes, 256) == 1);
+    CHECK(out_len == 256);
+    CHECK(EVP_PKEY_decrypt(ctx.get(), out.data(), &out_len, bytes, 256) == 1);
+    CHECK(out_len == 32);
+    std::memcpy(bytes, out.data(), out_len);
+    std::memset(bytes + 32, 0, 256 - 32);
     return true;
 }
 }

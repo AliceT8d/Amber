@@ -6,7 +6,7 @@ LDLIBS := -lcrypto
 
 all: main
 
-main: main.cpp rsa.cpp
+main: main.cpp rsa.cpp crypto.cpp
 	@$(CXX) $(CXXFLAGS) $^ -o $@ $(LDLIBS)
 
 clean:

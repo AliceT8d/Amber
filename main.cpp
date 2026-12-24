@@ -1,36 +1,18 @@
-#include "rsa.h"
+#include "crypto.h"
 #include <iostream>
 #include <vector>
 
 int main()
 {
-    int prikey_len = 4096;
-    int pubkey_len = 4096;
-    std::vector<unsigned char> prikey(prikey_len);
-    std::vector<unsigned char> pubkey(pubkey_len);
-
-    if (!gen_rsa2048_keypair_der(pubkey.data(), &pubkey_len,
-                                 prikey.data(), &prikey_len)) {
-        std::cerr << "gen_rsa2048_keypair failed" << std::endl;
-        return 1;
+    std::vector<unsigned char> pin_ext(20);
+    generate_random_bytes(pin_ext.data(), 10);
+    
+    if (not derive_bytes_hkdf(pin_ext.data(), 10, 20)) {
+        std::cout << "derive_bytes_hkdf error!";
     }
-
-    char pub_pem[4096] = { 0 };
-    char pri_pem[4096] = { 0 };
-    int pub_pem_len = sizeof(pub_pem);
-    int pri_pem_len = sizeof(pri_pem);
-
-    if (!rsa_pubkey_d2p(pubkey.data(), pubkey_len, pub_pem, &pub_pem_len)) {
-        std::cerr << "rsa_pubkey_d2p failed" << std::endl;
-        return 1;
+    for (const auto x : pin_ext) {
+        std::cout << (int) x << " ";
     }
-    if (!rsa_prikey_d2p(prikey.data(), prikey_len, pri_pem, &pri_pem_len)) {
-        std::cerr << "rsa_prikey_d2p failed" << std::endl;
-        return 1;
-    }
-
-    std::cout << pub_pem << std::endl;
-    std::cout << pri_pem << std::endl;
 
     return 0;
 }
